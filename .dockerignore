@@ -1,0 +1,12 @@
+.git
+.gitignore
+.idea
+target/
+*.jar
+*.log
+.DS_Store
+node_modules/
+.mvn/
+mvnw
+mvnw.cmd
+

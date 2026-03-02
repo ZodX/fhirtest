@@ -1,0 +1,292 @@
+# =============================================================================
+# FHIR Patient Service - Kubernetes Deployment Configuration
+# =============================================================================
+# This file contains everything needed to run the FHIR application on Kubernetes:
+# - Database (PostgreSQL)
+# - Application (FHIR Service)
+# - Networking (Services)
+# - Secrets (Passwords, JWT keys)
+# - Storage (Database persistence)
+#
+# To deploy: kubectl apply -f kubernetes-deployment.yaml
+# To remove:  kubectl delete -f kubernetes-deployment.yaml
+# =============================================================================
+
+---
+# =============================================================================
+# 1. ConfigMap - Database Configuration
+# =============================================================================
+# Stores non-sensitive configuration values
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fhir-db-config
+  namespace: default
+data:
+  POSTGRES_DB: fhir_db
+  POSTGRES_USER: fhir_user
+
+---
+# =============================================================================
+# 2. Secret - Sensitive Data (Passwords, JWT Key)
+# =============================================================================
+# WARNING: In production, use proper secrets management (e.g., sealed-secrets)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: fhir-db-secret
+  namespace: default
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: fhir_password
+  JWT_SECRET: YourSuperSecretKeyThatMustBeAtLeast256BitsLongForHS256AlgorithmSecurityCompliance
+
+---
+# =============================================================================
+# 3. PersistentVolumeClaim - Database Storage
+# =============================================================================
+# Ensures database data survives pod restarts
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 3Gi
+  # For cloud providers, specify storageClassName:
+  # storageClassName: standard  # GKE
+  # storageClassName: gp2        # AWS EKS
+  # storageClassName: default    # Azure AKS
+
+---
+# =============================================================================
+# 4. PostgreSQL StatefulSet
+# =============================================================================
+# Deploys PostgreSQL database with persistent storage
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: default
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:16-alpine
+        ports:
+        - containerPort: 5432
+          name: postgres
+        envFrom:
+        - configMapRef:
+            name: fhir-db-config
+        - secretRef:
+            name: fhir-db-secret
+        volumeMounts:
+        - name: postgres-storage
+          mountPath: /var/lib/postgresql/data
+          subPath: postgres  # Prevents permission issues
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -U
+            - fhir_user
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -U
+            - fhir_user
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: postgres-storage
+        persistentVolumeClaim:
+          claimName: postgres-pvc
+
+---
+# =============================================================================
+# 5. PostgreSQL Service
+# =============================================================================
+# Makes database accessible to other pods via "postgres:5432"
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: default
+spec:
+  type: ClusterIP
+  selector:
+    app: postgres
+  ports:
+  - port: 5432
+    targetPort: 5432
+    protocol: TCP
+
+---
+# =============================================================================
+# 6. FHIR Application Deployment
+# =============================================================================
+# Deploys 2 instances of the FHIR application (auto-scaling and load balancing)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fhir-service
+  namespace: default
+spec:
+  replicas: 2  # Number of app instances (can scale with: kubectl scale deployment fhir-service --replicas=5)
+  selector:
+    matchLabels:
+      app: fhir-service
+  template:
+    metadata:
+      labels:
+        app: fhir-service
+    spec:
+      containers:
+      - name: fhirtest
+        image: fhir-patient-service:1.0
+        # ⚠️  IMPORTANT for local development:
+        # imagePullPolicy: Never tells Kubernetes to use locally built image
+        # Change to "Always" when pulling from Docker Hub/registry
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        # Database connection
+        - name: SPRING_DATASOURCE_URL
+          value: "jdbc:postgresql://postgres:5432/fhir_db?sslmode=disable"
+        - name: SPRING_DATASOURCE_USERNAME
+          valueFrom:
+            configMapKeyRef:
+              name: fhir-db-config
+              key: POSTGRES_USER
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: fhir-db-secret
+              key: POSTGRES_PASSWORD
+        # JPA/Hibernate
+        - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+          value: "update"
+        - name: SPRING_JPA_SHOW_SQL
+          value: "false"
+        # JWT Configuration
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: fhir-db-secret
+              key: JWT_SECRET
+        - name: JWT_EXPIRATION
+          value: "86400000"  # 24 hours in milliseconds
+        # Health check - verifies app is alive
+        livenessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8080
+          initialDelaySeconds: 60  # Wait 60s for app to start
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        # Readiness check - verifies app is ready to receive traffic
+        readinessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        # Resource limits
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+
+---
+# =============================================================================
+# 7. FHIR Application Service (LoadBalancer)
+# =============================================================================
+# Exposes the application to outside world
+# - For local (Docker Desktop): accessible at localhost
+# - For cloud: creates external IP/load balancer
+apiVersion: v1
+kind: Service
+metadata:
+  name: fhir-service
+  namespace: default
+spec:
+  type: LoadBalancer
+  selector:
+    app: fhir-service
+  ports:
+  - port: 80          # External port (access via localhost:80 or http://localhost)
+    targetPort: 8080  # Internal pod port
+    protocol: TCP
+    name: http
+
+---
+# =============================================================================
+# 8. (Optional) Horizontal Pod Autoscaler
+# =============================================================================
+# Uncomment to enable auto-scaling based on CPU usage
+# Requires metrics-server installed: kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+#
+# apiVersion: autoscaling/v2
+# kind: HorizontalPodAutoscaler
+# metadata:
+#   name: fhir-service-hpa
+#   namespace: default
+# spec:
+#   scaleTargetRef:
+#     apiVersion: apps/v1
+#     kind: Deployment
+#     name: fhir-service
+#   minReplicas: 3
+#   maxReplicas: 10
+#   metrics:
+#   - type: Resource
+#     resource:
+#       name: cpu
+#       target:
+#         type: Utilization
+#         averageUtilization: 70  # Scale up when CPU > 70%
+
+# =============================================================================
+# Quick Reference Commands:
+# =============================================================================
+# Deploy:         kubectl apply -f kubernetes-deployment.yaml
+# Check status:   kubectl get pods
+# View logs:      kubectl logs <pod-name>
+# Scale app:      kubectl scale deployment fhir-service --replicas=5
+# Access app:     http://localhost (or kubectl port-forward service/fhir-service 8080:80)
+# Connect to DB:  kubectl exec -it postgres-0 -- psql -U fhir_user -d fhir_db
+# Delete all:     kubectl delete -f kubernetes-deployment.yaml
+# =============================================================================
+

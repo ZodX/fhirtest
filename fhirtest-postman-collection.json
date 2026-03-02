@@ -1,0 +1,501 @@
+{
+	"info": {
+		"_postman_id": "0d391055-cb7a-48a1-92bb-6f800d555df9",
+		"name": "FHIR Patient Management Service",
+		"description": "FHIR R4 compliant Patient and Organization management API with JWT (HS256) authentication",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "13470173"
+	},
+	"item": [
+		{
+			"name": "Authentication",
+			"item": [
+				{
+					"name": "Get JWT Token (WRITE)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"    var jsonData = pm.response.json();",
+									"    pm.environment.set('jwt_token', jsonData.token);",
+									"    console.log('✅ Token stored successfully');",
+									"    console.log('Token: ' + jsonData.token.substring(0, 50) + '...');",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"testuser\",\n  \"password\": \"password\",\n  \"role\": \"WRITE\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/auth/token",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"token"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get JWT Token (READ)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"    var jsonData = pm.response.json();",
+									"    pm.environment.set('jwt_token_read', jsonData.token);",
+									"    console.log('✅ READ token stored');",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"reader\",\n  \"password\": \"password\",\n  \"role\": \"READ\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/auth/token",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"token"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Validate Token",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/auth/validate",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"validate"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Organization Management",
+			"item": [
+				{
+					"name": "Create Organization",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token_read}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/fhir+json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"resourceType\": \"Organization\",\n  \"name\": \"City Hospital 2\",\n  \"address\": [{\"text\": \"456 Health Street, Medical City\"}],\n  \"telecom\": [{\"system\": \"phone\", \"value\": \"+1-666-0000\"}]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Organization",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Organization"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get All Organizations",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							},
+							{
+								"key": "Accept",
+								"value": "application/fhir+json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Organization",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Organization"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Organization by ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							},
+							{
+								"key": "Accept",
+								"value": "application/fhir+json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Organization/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Organization",
+								"1"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Update Organization",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/fhir+json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"resourceType\": \"Organization\",\n  \"id\": \"1\",\n  \"name\": \"City Hospital Updated\",\n  \"address\": [{\"text\": \"456 New Health Ave\"}],\n  \"telecom\": [{\"system\": \"phone\", \"value\": \"+1-555-1111\"}]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Organization/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Organization",
+								"1"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Delete Organization",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Organization/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Organization",
+								"1"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Patient Management",
+			"item": [
+				{
+					"name": "Create Patient",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/fhir+json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"resourceType\": \"Patient\",\n  \"name\": [{\"text\": \"John Doe\"}],\n  \"gender\": \"male\",\n  \"birthDate\": \"1980-01-15\",\n  \"address\": [{\"text\": \"123 Main Street, Anytown, State 12345\"}],\n  \"telecom\": [{\"system\": \"phone\", \"value\": \"+1-555-123-4567\"}],\n  \"managingOrganization\": {\"reference\": \"Organization/1\", \"display\": \"City Hospital\"}\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Patient",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Patient"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get All Patients",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							},
+							{
+								"key": "Accept",
+								"value": "application/fhir+json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Patient",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Patient"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Patient by ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							},
+							{
+								"key": "Accept",
+								"value": "application/fhir+json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Patient/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Patient",
+								"1"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Search Patients by Family Name",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							},
+							{
+								"key": "Accept",
+								"value": "application/fhir+json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Patient?family=Doe",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Patient"
+							],
+							"query": [
+								{
+									"key": "family",
+									"value": "Doe"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Update Patient",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/fhir+json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"resourceType\": \"Patient\",\n  \"id\": \"1\",\n  \"name\": [{\"text\": \"Jane Doe\"}],\n  \"gender\": \"female\",\n  \"birthDate\": \"1980-01-15\",\n  \"address\": [{\"text\": \"456 Oak Avenue, Somewhere, State 67890\"}],\n  \"telecom\": [{\"system\": \"phone\", \"value\": \"+1-555-987-6543\"}]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Patient/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Patient",
+								"1"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Delete Patient",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{jwt_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/fhir/r4/Patient/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"fhir",
+								"r4",
+								"Patient",
+								"1"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"packages": {},
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"packages": {},
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8080"
+		},
+		{
+			"key": "jwt_token",
+			"value": ""
+		},
+		{
+			"key": "jwt_token_read",
+			"value": ""
+		}
+	]
+}
