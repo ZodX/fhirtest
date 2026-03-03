@@ -108,7 +108,7 @@ kubectl get pods
 kubectl get services
 ```
 
-Access the API at http://localhost:30080
+Access the API at http://localhost
 
 **View logs:**
 ```powershell
